@@ -138,6 +138,17 @@ h2.yr span{margin-left:auto;font:500 13px var(--fb);color:var(--mut)}
 .nm{flex:1;min-width:0;font-size:15px;font-weight:500}
 .nb{font-size:12px;color:var(--mut);font-weight:600}
 .row.lock{opacity:.5;cursor:not-allowed;box-shadow:none;background:repeating-linear-gradient(135deg,transparent 0 7px,var(--g2) 7px 14px)}
+.row.abs{border-color:var(--mut);background:color-mix(in srgb,var(--mut) 12%,var(--card))}
+.row.abs .box{background:var(--mut);border-color:var(--mut);color:#fff}
+.xb.hb{margin-left:6px;color:var(--ink)}
+.ab{display:inline-block;font-size:11px;font-weight:700;background:#e5e7eb;color:#374151;border-radius:6px;padding:1px 7px;margin-left:5px;vertical-align:1px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .ab{background:#374151;color:#e5e7eb}}
+:root[data-theme="dark"] .ab{background:#374151;color:#e5e7eb}
+.setopts{display:grid;gap:8px;margin:8px 0}.setopts .btn{text-align:left;white-space:normal;min-height:44px}.setopts .btn.on{background:var(--g);color:#fff;border-color:var(--g)}
+.remind{margin:8px 0;padding:10px 12px;border-radius:12px;border:1px solid #e0b34a;background:#fff6dc;color:#5c4300;font-size:14px;line-height:1.4}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .remind{background:#3a2f10;color:#ffe29a;border-color:#8a6a1c}}
+:root[data-theme="dark"] .remind{background:#3a2f10;color:#ffe29a;border-color:#8a6a1c}
+.kpx{margin:6px 0;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
 .cn{display:inline-block;font-size:11px;font-weight:700;background:#fde4e1;color:#b42318;border-radius:6px;padding:1px 7px;margin-left:5px;vertical-align:1px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cn{background:#4a1f1b;color:#ffb4a8}}
 :root[data-theme="dark"] .cn{background:#4a1f1b;color:#ffb4a8}
@@ -211,7 +222,42 @@ let db = null, dl = null, summ = {}, loaded = {}, kods = {}, pollT, mem = {}, gu
 const byId=cid=>CLASSES.find(x=>x.id===cid);
 function idAt(cid,no){ const c=byId(cid); return (c&&c.ids&&c.ids[no-1])||no; }
 function getRec(cid,no){ const id=idAt(cid,no); return (mem[cid]&&mem[cid][id]) || []; }
-function setLocal(cid,no,arr){ (mem[cid]=mem[cid]||{})[idAt(cid,no)]=arr; }
+let st={};
+function stOf(cid,no){ const id=idAt(cid,no); return (st[cid]&&st[cid][id])||{}; }
+function setSt(cid,no,o){ const id=idAt(cid,no); st[cid]=st[cid]||{}; if(o&&Object.keys(o).length) st[cid][id]=o; else delete st[cid][id]; }
+function isAbs(cid,no){ return !!stOf(cid,no).h; }
+function staleSet(cid,no){ const o=stOf(cid,no); if(o.s){ const n={...o}; delete n.s; delete n.k; setSt(cid,no,n); } }
+function stShort(c,no){ const o=stOf(c.id,no); return o.s==='ada'?'set disimpan guru':o.s==='tiada'?'tiada set':o.s==='kurang'?'set kurang '+((o.k||[]).length)+' buku':'set belum ditentukan'; }
+function stTag(c,no){ return isAbs(c.id,no)?` <span class="ab">Tak hadir · ${stShort(c,no)}</span>`:''; }
+function okBooks(c,n){ return c.books.map((_,i)=>i).filter(i=>okFor(c,n,i)&&!hid(c,c.books[i])); }
+const REMIND='<div class="remind"><b>Ingatan:</b> Menjadi tanggungjawab guru untuk memastikan buku disimpan dengan selamat dan sampai ke tangan murid.</div>';
+function absentList(c){ const out=[]; c.students.forEach((nm,k)=>{ if(isAbs(c.id,k+1)) out.push({no:k+1,nm,o:stOf(c.id,k+1)}); }); return out; }
+function absentHtml(c){
+  const a=absentList(c); if(!a.length) return '';
+  return `<h2 class="yr" style="margin-top:18px">Murid tak hadir (${a.length})</h2>`+REMIND+a.map(x=>`<div class="card open"><div class="hd"><span class="no">${x.no}</span><span class="nm">${esc(x.nm)}</span></div><div class="bd"><p style="margin:6px 0 4px"><b>Tak hadir</b> · ${esc(stShort(c,x.no))}</p>${x.o.s==='kurang'?`<ul style="margin:4px 0;padding-left:20px">${(x.o.k||[]).map(i=>`<li>${esc(c.books[i]||'')}</li>`).join('')}</ul>`:''}${x.o.s==='tiada'?'<p style="margin:4px 0;color:var(--mut)">Semua buku murid ini masih diperlukan.</p>':''}</div></div>`).join('');
+}
+function allAbsent(){ const out=[]; CLASSES.forEach(c=>{ if(!loaded[c.id]) return; absentList(c).forEach(x=>out.push({c,nm:x.nm,no:x.no,txt:stShort(c,x.no),k:(x.o.k||[]).map(i=>c.books[i]).join('; ')})); }); return out; }
+function applySet(c,n,t){
+  const okb=okBooks(c,n);
+  if(t==='kurang'){ const ex=stOf(c.id,n); view.kp={no:n,sel:(ex.s==='kurang'?(ex.k||[]):[]).filter(i=>okb.includes(i))}; render(); return; }
+  const now=Date.now();
+  if(t==='ada'){ setLocal(c.id,n,[...new Set([...getRec(c.id,n),...okb])].sort((a,b)=>a-b)); untak(c.id,n,okb); setSt(c.id,n,{h:1,s:'ada'}); }
+  else { setLocal(c.id,n,getRec(c.id,n).filter(i=>!okb.includes(i))); const a=takOf(c.id,n).filter(e=>!okb.includes(e.b)); okb.forEach(i=>a.push({b:i,n:c.books[i],l:c.label,t:now})); setTak(c.id,n,a); setSt(c.id,n,{h:1,s:'tiada'}); }
+  persist(c.id,n); render(); toast(t==='ada'?'Set disimpan oleh guru ✓':'Tiada set buku ✓');
+}
+function saveKurang(c){
+  const kp=view.kp; if(!kp) return; const n=kp.no, sel=kp.sel.slice().sort((a,b)=>a-b);
+  if(!sel.length){ toast('Pilih sekurang-kurangnya 1 buku'); return; }
+  const okb=okBooks(c,n), now=Date.now();
+  setLocal(c.id,n,[...new Set([...getRec(c.id,n).filter(i=>!sel.includes(i)),...okb.filter(i=>!sel.includes(i))])].sort((a,b)=>a-b));
+  const a=takOf(c.id,n).filter(e=>!okb.includes(e.b)); sel.forEach(i=>a.push({b:i,n:c.books[i],l:c.label,t:now})); setTak(c.id,n,a);
+  setSt(c.id,n,{h:1,s:'kurang',k:sel}); view.kp=null; persist(c.id,n); render(); toast('Set tak cukup disimpan ✓');
+}
+function pickerHtml(c,n){
+  const kp=view.kp; if(!kp||kp.no!==n) return '';
+  return `<div class="kpx"><b>Pilih buku yang tak cukup (maksimum 8)</b><div class="chips" style="margin:8px 0">${okBooks(c,n).map(i=>`<button class="chip ${kp.sel.includes(i)?'on':''}" data-kp="${i}">${esc(c.books[i])}</button>`).join('')}</div><div class="toolbar"><span class="cnt"><b>${kp.sel.length}</b> / 8 dipilih</span><span class="sp"></span><button class="btn" data-kpc="1">Batal</button><button class="btn pri" data-kps="1">Simpan</button></div></div>`;
+}
+function setLocal(cid,no,arr){ (mem[cid]=mem[cid]||{})[idAt(cid,no)]=arr; staleSet(cid,no); }
 let roster={};
 CLASSES.forEach(c=>{ if(c.students.length||c.books.length){ c.base={label:c.label,books:c.books.slice(),students:c.students.slice(),elig:(c.elig||[]).slice(),cn:(c.cn||[]).slice()}; } });
 function isMoral(b){ return /MORAL/i.test(String(b||'')); }
@@ -242,7 +288,7 @@ async function writeRec(key){
   const c=CLASSES.find(x=>x.id===p.cid);
   if(!db) return;
   const pos=c.ids.indexOf(p.no); if(pos<0) return;
-  try{ await rpc('simpan',{p_kelas:p.cid,p_kunci:String(p.no),p_data:{nama:c.students[pos],buku:(mem[p.cid]&&mem[p.cid][p.no])||[],tak:(tak[p.cid]&&tak[p.cid][p.no])||[],lk:c.books.map((_,bi)=>bi).filter(bi=>!okFor(c,pos+1,bi))}}); }catch(e){ pending[key]=p; throw e; }
+  try{ await rpc('simpan',{p_kelas:p.cid,p_kunci:String(p.no),p_data:{nama:c.students[pos],buku:(mem[p.cid]&&mem[p.cid][p.no])||[],tak:(tak[p.cid]&&tak[p.cid][p.no])||[],lk:c.books.map((_,bi)=>bi).filter(bi=>!okFor(c,pos+1,bi)),st:(st[p.cid]&&st[p.cid][p.no])||{}}}); }catch(e){ pending[key]=p; throw e; }
 }
 function persist(cid,pos){
   const no=idAt(cid,pos), key=cid+'_'+no; pending[key]={cid,no};
@@ -378,10 +424,10 @@ function effDate(c,no,k){ const T=tarikh[c.id]||{}, o=((T.x||{})[idAt(c.id,no)]|
 function todayIso(){ const d=new Date(), p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
 const BELL='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>';
 function takOf(cid,no){ const id=idAt(cid,no); return (tak[cid]&&tak[cid][id])||[]; }
-function setTak(cid,no,arr){ (tak[cid]=tak[cid]||{})[idAt(cid,no)]=arr; }
+function setTak(cid,no,arr){ (tak[cid]=tak[cid]||{})[idAt(cid,no)]=arr; staleSet(cid,no); }
 function takHas(cid,no,bi){ return takOf(cid,no).some(e=>e.b===bi); }
 function untak(cid,no,bis){ const a=takOf(cid,no), n=a.filter(e=>!bis.includes(e.b)); if(n.length!==a.length) setTak(cid,no,n); }
-function takCount(c){ if(loaded[c.id]){ let n=0; Object.values(tak[c.id]||{}).forEach(a=>n+=a.length); return n; } return (summ[c.id]&&summ[c.id].tk)||0; }
+function takCount(c){ if(loaded[c.id]){ let n=0; Object.entries(tak[c.id]||{}).forEach(([id,a])=>{ if(!(st[c.id]&&st[c.id][id]&&st[c.id][id].h)) n+=a.length; }); return n; } return (summ[c.id]&&summ[c.id].tk)||0; }
 function ago(t){ const m=Math.max(0,Math.round((Date.now()-t)/60000)); if(m<1) return 'baru sebentar tadi'; if(m<60) return m+' minit lalu'; const h=Math.round(m/60); if(h<24) return h+' jam lalu'; return Math.round(h/24)+' hari lalu'; }
 function confirmDlg(title,html,okLabel,onOk){
   const o=document.createElement('div'); o.className='ov'; o.setAttribute('role','alertdialog');
@@ -397,13 +443,14 @@ function flagTak(c,no,bi){
   const a=takOf(c.id,no).filter(e=>e.b!==bi); a.push({b:bi,n:c.books[bi],l:c.label,t:Date.now()}); setTak(c.id,no,a);
   persist(c.id,no); render(); toast('Tidak dapat: '+c.students[no-1].split(' ').slice(0,3).join(' ')+' ✓');
 }
-function groupTak(c){ const out=[]; c.students.forEach((nm,k)=>{ const a=takOf(c.id,k+1).slice().sort((x,y)=>x.b-y.b); if(a.length) out.push({no:k+1,nm,items:a,t:Math.max(...a.map(e=>e.t))}); }); return out; }
+function groupTak(c){ const out=[]; c.students.forEach((nm,k)=>{ if(isAbs(c.id,k+1)) return; const a=takOf(c.id,k+1).slice().sort((x,y)=>x.b-y.b); if(a.length) out.push({no:k+1,nm,items:a,t:Math.max(...a.map(e=>e.t))}); }); return out; }
 function notePanel(c){
   const g=groupTak(c); if(!g.length) return '';
   g.sort((a,b)=>b.t-a.t); const n=g.reduce((s,x)=>s+x.items.length,0);
   return `<details class="note" open><summary>${BELL}<span><b>${g.length}</b> murid belum dapat buku (${n} buku)</span></summary><div class="bd2">`+g.map(x=>`<div class="ni"><b>${x.no}. ${esc(x.nm)}</b><small>${ago(x.t)}</small>${x.items.map(e=>`<span style="flex:1 1 100%;display:flex;gap:8px;align-items:center;color:var(--ink)"><span style="flex:1;min-width:0">• ${esc(e.n||c.books[e.b]||'')}</span><button data-nx="${x.no}:${e.b}">Buang tanda</button></span>`).join('')}</div>`).join('')+'</div></details>';
 }
-function rumusanKelas(c){
+function rumusanKelas(c){ return rumusanKelas0(c)+absentHtml(c); }
+function rumusanKelas0(c){
   const g=groupTak(c);
   if(!g.length) return '<div class="banner" style="background:var(--g2);color:var(--g)">Tiada murid ditanda <b>tidak dapat buku</b> di kelas ini.</div>';
   let h=`<div class="toolbar"><span class="cnt"><b>${g.length}</b> murid · <b>${g.reduce((s,x)=>s+x.items.length,0)}</b> buku belum dapat</span><span class="sp"></span><button class="btn" id="bRCsv">CSV</button><button class="btn" id="bRPrint">Cetak</button></div>`;
@@ -414,7 +461,7 @@ function rumusanKelas(c){
 }
 function rumusanCsv(c){ const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; return '\ufeffBil,Murid,Kelas,Buku belum dapat\n'+groupTak(c).map(x=>q(x.no)+','+q(x.nm)+','+q(c.label)+','+q(x.items.map(e=>e.n||c.books[e.b]||'').join('; '))).join('\n'); }
 function rumusanPrint(c){ const g=groupTak(c); return printDoc('Murid belum dapat buku – '+c.label,`<h2 style="margin:0 0 6px">Murid belum dapat buku – ${esc(c.label)}</h2><p style="margin:0 0 8px">Guru kelas: ${esc(curGuru(c)||'-')}</p><table style="width:100%;border-collapse:collapse"><tr><th style="border:1px solid #000;padding:4px;width:30px">Bil</th><th style="border:1px solid #000;padding:4px;text-align:left">Nama murid</th><th style="border:1px solid #000;padding:4px;text-align:left">Buku belum dapat</th></tr>${g.map(x=>`<tr><td style="border:1px solid #000;padding:4px;text-align:center">${x.no}</td><td style="border:1px solid #000;padding:4px">${esc(x.nm)}</td><td style="border:1px solid #000;padding:4px">${x.items.map(e=>esc(e.n||c.books[e.b]||'')).join('<br>')}</td></tr>`).join('')}</table>`,false); }
-function allNotes(){ const out=[]; CLASSES.forEach(c=>{ if(!loaded[c.id]) return; c.students.forEach((nm,k)=>takOf(c.id,k+1).forEach(e=>out.push({c,nm,no:k+1,...e}))); }); return out.sort((a,b)=>b.t-a.t); }
+function allNotes(){ const out=[]; CLASSES.forEach(c=>{ if(!loaded[c.id]) return; c.students.forEach((nm,k)=>{ if(isAbs(c.id,k+1)) return; takOf(c.id,k+1).forEach(e=>out.push({c,nm,no:k+1,...e})); }); }); return out.sort((a,b)=>b.t-a.t); }
 function toggle(cid,no,bi,force){
   const _c=CLASSES.find(x=>x.id===cid); if(!okFor(_c,no,bi)){ toast(blockMsg(_c,bi)); return; }
   const cur = new Set(getRec(cid,no));
@@ -434,12 +481,12 @@ async function rpc(fn,args){
   try{ return JSON.parse(tx); }catch(e){ return null; }
 }
 function ingestRows(rows,cids){
-  cids.forEach(cid=>{ mem[cid]={}; tak[cid]={}; delete guru[cid]; delete roster[cid]; delete tarikh[cid]; loaded[cid]=1; });
+  cids.forEach(cid=>{ mem[cid]={}; tak[cid]={}; st[cid]={}; delete guru[cid]; delete roster[cid]; delete tarikh[cid]; loaded[cid]=1; });
   rows.forEach(r=>{
     if(r.k==='_guru') guru[r.c]=(r.d&&r.d.guru)||'';
     else if(r.k==='_tarikh') tarikh[r.c]={p:(r.d&&r.d.p)||'',r:(r.d&&r.d.r)||'',x:(r.d&&r.d.x)||{}};
     else if(r.k==='_senarai') roster[r.c]={tambah:(r.d&&r.d.tambah)||[],buang:(r.d&&r.d.buang)||[],buku:(r.d&&r.d.buku)||undefined,nama:(r.d&&r.d.nama)||undefined};
-    else if(mem[r.c]){ mem[r.c][+r.k]=(r.d&&r.d.buku)||[]; if(r.d&&r.d.tak&&r.d.tak.length) tak[r.c][+r.k]=r.d.tak; }
+    else if(mem[r.c]){ mem[r.c][+r.k]=(r.d&&r.d.buku)||[]; if(r.d&&r.d.tak&&r.d.tak.length) tak[r.c][+r.k]=r.d.tak; if(r.d&&r.d.st&&Object.keys(r.d.st).length) st[r.c][+r.k]=r.d.st; }
   });
   cids.forEach(cid=>{ const c=byId(cid); if(c) applyRoster(c); });
   if(view.page!=='class'||!document.activeElement||document.activeElement===document.body||document.activeElement.tagName==='BUTTON') render();
@@ -589,7 +636,7 @@ function stats(c){
   return {n,t,bk,B,cm,ct,pc:ct?Math.floor(100*cm/ct):0};
 }
 function missedList(c){
-  const out=[]; c.students.forEach((nm,k)=>{ const no=k+1, miss=[]; c.books.forEach((b,bi)=>{ if(!okFor(c,no,bi)) return; if(getRec(c.id,no).includes(bi)||takHas(c.id,no,bi)) return; miss.push(bi); }); if(miss.length) out.push({no,nm,miss}); }); return out;
+  const out=[]; c.students.forEach((nm,k)=>{ const no=k+1, miss=[]; if(isAbs(c.id,no)) return; c.books.forEach((b,bi)=>{ if(!okFor(c,no,bi)) return; if(getRec(c.id,no).includes(bi)||takHas(c.id,no,bi)) return; miss.push(bi); }); if(miss.length) out.push({no,nm,miss}); }); return out;
 }
 let _ac;
 function chime(){
@@ -748,18 +795,20 @@ function countBook(c,bi){ let n=0; for(let i=1;i<=c.students.length;i++) if(getR
 function byBook(c){
   const bi=view.book, N=c.students.length;
   let h='<div class="chips">'+c.books.map((b,i)=>hid(c,b)?'':`<button class="chip ${i===bi?'on':''}" data-b="${i}">${b}<small>${countBook(c,i)}</small></button>`).join('')+'</div>';
-  h+=`<div class="toolbar"><span class="cnt"><b>${countBook(c,bi)}</b> / ${N} murid menerima</span><span class="sp"></span><button class="btn" data-all="1">Tanda semua</button><button class="btn" data-all="0">Kosongkan</button></div>`;
+  h+=`<div class="toolbar"><span class="cnt"><b>${countBook(c,bi)}</b> / ${N} murid menerima${absentList(c).length?' · '+absentList(c).length+' tak hadir':''}</span><span class="sp"></span><button class="btn" data-all="1">Tanda semua</button><button class="btn" data-all="0">Kosongkan</button></div>`;
+  if(absentList(c).length) h+=REMIND;
   if(c.lock&&c.lock.includes(bi)) h+=`<div class="banner" style="background:var(--g2);color:var(--g)">${c.books[bi].toUpperCase().includes('CINA')?'Hanya murid bertanda <b>BAHASA CINA</b> mengambil buku ini ('+(c.cn||[]).length+' murid). Murid lain dikunci.':'Murid <b>BAHASA CINA</b> tidak mengambil buku ini. Mereka dikunci.'}</div>`;
-  c.students.forEach((nm,k)=>{ const ok=okFor(c,k+1,bi), tk=ok&&takHas(c.id,k+1,bi), on=ok&&!tk&&getRec(c.id,k+1).includes(bi); h+=`<div class="row ${on?'on':''} ${tk?'tak':''} ${ok?'':'lock'}" data-s="${k+1}"><span class="no">${k+1}</span><span class="nm">${nm}${isCn(c,k+1)?' <span class="cn">Bahasa Cina</span>':''}</span>${ok?'<span class="box">'+(tk?'✗':'✓')+'</span><span class="xb" data-x="'+(k+1)+':'+bi+'">'+(tk?'Buang tanda':'Tak dapat')+'</span>':'<span class="nb">tidak ambil</span>'}</div>`; });
+  c.students.forEach((nm,k)=>{ const ok=okFor(c,k+1,bi), tk=ok&&takHas(c.id,k+1,bi), on=ok&&!tk&&getRec(c.id,k+1).includes(bi), ab=ok&&isAbs(c.id,k+1)&&!on&&!tk; h+=`<div class="row ${on?'on':''} ${tk?'tak':''} ${ab?'abs':''} ${ok?'':'lock'}" data-s="${k+1}"><span class="no">${k+1}</span><span class="nm">${nm}${isCn(c,k+1)?' <span class="cn">Bahasa Cina</span>':''}${stTag(c,k+1)}</span>${ok?'<span class="box">'+(tk?'✗':(ab?'–':'✓'))+'</span><span class="xb" data-x="'+(k+1)+':'+bi+'">'+(tk?'Buang tanda':'Tak dapat')+'</span><span class="xb hb" data-ab="'+(k+1)+'">'+(isAbs(c.id,k+1)?'Hadir':'Tak hadir')+'</span>':'<span class="nb">tidak ambil</span>'}</div>`; });
   return h;
 }
 function byStudent(c){
   let h='<p style="color:var(--mut);font-size:14px;margin:4px 2px 10px">Murid berpindah keluar? Tekan nama murid, kemudian <b>Buang – berpindah keluar</b>. Boleh dipulihkan di bahagian bawah.</p>';
   c.students.forEach((nm,k)=>{
     const no=k+1, r=getRec(c.id,no), open=view.open===no;
-    h+=`<div class="card ${open?'open':''}"><div class="hd" data-o="${no}"><span class="no">${no}</span><span class="nm">${nm}${isCn(c,no)?' <span class="cn">Bahasa Cina</span>':''}</span><span class="pill">${r.filter(x=>!hid(c,c.books[x])).length}/${c.books.filter(x=>!hid(c,x)).length}</span></div>`;
+    h+=`<div class="card ${open?'open':''}"><div class="hd" data-o="${no}"><span class="no">${no}</span><span class="nm">${nm}${isCn(c,no)?' <span class="cn">Bahasa Cina</span>':''}${stTag(c,no)}</span><span class="pill">${r.filter(x=>!hid(c,c.books[x])).length}/${c.books.filter(x=>!hid(c,x)).length}</span></div>`;
     if(open){
       h+='<div class="bd"><div class="toolbar" style="margin-top:10px">'+(view.del===no?'<span class="sp"></span><span class="cnt">Murid ini berpindah keluar? Buang daripada senarai dan borang?</span><button class="btn" data-dn="1">Batal</button><button class="btn dng" data-dy="'+no+'">Ya, buang</button>':'<button class="btn dng" data-dx="'+no+'">Buang – berpindah keluar</button><span style="display:flex;gap:8px;margin-left:auto"><button class="btn" data-sa="'+no+'">Tanda semua</button><button class="btn" data-sc="'+no+'">Kosongkan</button></span>')+'</div>';
+      { const sx=stOf(c.id,no), ab=!!sx.h; h+=`<div class="xbx"><b>Kehadiran dan set buku</b><p class="hn" style="margin:2px 0 6px">${ab?'Murid tak hadir. Pilih keadaan set buku murid ini.':'Tekan jika murid tidak hadir semasa pengagihan.'}</p><div class="toolbar"><button class="btn ${ab?'pri':''}" data-ab="${no}">${ab?'Murid hadir (batal tak hadir)':'Murid tak hadir'}</button></div>`+(ab?`<div class="setopts"><button class="btn ${sx.s==='ada'?'on':''}" data-set="${no}:ada">Ada set buku, disimpan oleh guru</button><button class="btn ${sx.s==='tiada'?'on':''}" data-set="${no}:tiada">Tiada set buku</button><button class="btn ${sx.s==='kurang'?'on':''}" data-set="${no}:kurang">Ada set buku, tetapi ada buku tak cukup${sx.s==='kurang'?' ('+(sx.k||[]).length+')':''}</button></div>`+REMIND+pickerHtml(c,no):'')+'</div>'; }
       { const xo=((tarikh[c.id]||{}).x||{})[idAt(c.id,no)]||{}, xr=(k,l)=>{ const o=xo[k], ef=effDate(c,no,k); return `<div class="xr"><label>${l}</label><input type="date" data-xk="${k}" data-xn="${no}" value="${ef}"><button class="btn" data-xr="${no}" data-xk="${k}">Ikut kelas</button><button class="btn" data-xb="${no}" data-xk="${k}">Kosong</button><small>${o==='-'?'dikosongkan':(o?'tarikh diubah':'ikut tarikh kelas')}</small></div>`; }; h+=`<div class="xbx"><b>Tarikh murid ini</b><p class="hn" style="margin:2px 0 6px">Ubah jika murid tidak hadir pada hari pinjaman atau pemulangan.</p>${xr('p','Tarikh pinjam')}${xr('r','Tarikh pulang')}</div>`; }
       c.books.forEach((b,i)=>{ if(hid(c,b)) return; const ok=okFor(c,no,i), tk=ok&&takHas(c.id,no,i), on=ok&&!tk&&r.includes(i); h+=`<div class="row ${on?'on':''} ${tk?'tak':''} ${ok?'':'lock'}" data-sb="${no}:${i}"><span class="nm">${b}</span>${ok?'<span class="box">'+(tk?'✗':'✓')+'</span><span class="xb" data-x="'+no+':'+i+'">'+(tk?'Buang tanda':'Tak dapat')+'</span>':'<span class="nb">tidak ambil</span>'}</div>`; });
       h+='</div>';
@@ -796,7 +845,11 @@ function bind(c){
   };
   const N=c.students.length, all=Array.from({length:c.books.length},(_,i)=>i);
   app.querySelectorAll('.chip[data-b]').forEach(b=>b.onclick=()=>{view.book=+b.dataset.b;view.jump=1;render()});
-  app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{ const on=b.dataset.all==='1'; const run=()=>{ for(let i=1;i<=N;i++){ if(okFor(c,i,view.book)) toggle(c.id,i,view.book,on); if(!on) untak(c.id,i,[view.book]); } render(); }; if(on) run(); else confirmDlg('Kosongkan tanda?',`Semua tanda untuk <b>${esc(c.books[view.book])}</b> di ${esc(c.label)} akan dikosongkan.`,'Ya, kosongkan',run); });
+  app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{ const on=b.dataset.all==='1'; const run=()=>{ for(let i=1;i<=N;i++){ if(okFor(c,i,view.book)&&!(on&&isAbs(c.id,i))) toggle(c.id,i,view.book,on); if(!on) untak(c.id,i,[view.book]); } render(); }; if(on) run(); else confirmDlg('Kosongkan tanda?',`Semua tanda untuk <b>${esc(c.books[view.book])}</b> di ${esc(c.label)} akan dikosongkan.`,'Ya, kosongkan',run); });
+  app.querySelectorAll('[data-ab]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const n=+b.dataset.ab, o={...stOf(c.id,n)}; if(o.h){ delete o.h; delete o.s; delete o.k; } else o.h=1; setSt(c.id,n,o); persist(c.id,n); render(); toast(o.h?'Ditanda tak hadir ✓':'Murid hadir ✓'); });
+  app.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{ const [ns,t]=b.dataset.set.split(':'); applySet(c,+ns,t); });
+  app.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.kp, s=view.kp.sel; if(s.includes(i)) s.splice(s.indexOf(i),1); else if(s.length>=8){ toast('Maksimum 8 buku'); return; } else s.push(i); render(); });
+  { const kc=$('[data-kpc]'); if(kc) kc.onclick=()=>{ view.kp=null; render(); }; const ks=$('[data-kps]'); if(ks) ks.onclick=()=>saveKurang(c); }
   app.querySelectorAll('[data-x]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const [n,i]=b.dataset.x.split(':').map(Number); flagTak(c,n,i); });
   { const rc=$('#bRCsv'); if(rc) rc.onclick=()=>offer('Murid_belum_dapat_buku_'+c.label.replace(/ /g,'_')+'.csv',rumusanCsv(c)); const rp=$('#bRPrint'); if(rp) rp.onclick=()=>openPrint('Murid_belum_dapat_buku_'+c.label.replace(/ /g,'_')+'.html',rumusanPrint(c)); }
   app.querySelectorAll('[data-nx]').forEach(b=>b.onclick=()=>{ const [n,i]=b.dataset.nx.split(':').map(Number); untak(c.id,n,[i]); persist(c.id,n); render(); });
@@ -841,6 +894,7 @@ function sum(){
     { const ns=allNotes(); h+='<h2>Notifikasi: murid belum dapat buku</h2>';
       if(!ns.length) h+='<p style="margin:0 0 10px;color:var(--mut);font-size:14px">Tiada notifikasi.</p>';
       else { h+='<div class="tw" style="max-height:none"><table><thead><tr><th class="n">Murid</th><th>Kelas</th><th>Buku</th><th>Masa</th></tr></thead><tbody>'+ns.map(e=>`<tr><td class="n">${esc(e.nm)}</td><td>${esc(e.c.label)}</td><td style="text-align:left">${esc(e.n||e.c.books[e.b]||'')}</td><td>${ago(e.t)}</td></tr>`).join('')+'</tbody></table></div><div class="toolbar" style="margin-top:10px"><button class="btn" id="bNcsv">Muat turun senarai (CSV)</button></div>'; } }
+    { const as=allAbsent(); h+='<h2>Murid tak hadir</h2>'; if(!as.length) h+='<p style="margin:0 0 10px;color:var(--mut);font-size:14px">Tiada murid ditanda tak hadir.</p>'; else h+='<div class="tw" style="max-height:none"><table><thead><tr><th class="n">Murid</th><th>Kelas</th><th>Set buku</th></tr></thead><tbody>'+as.map(e=>`<tr><td class="n">${esc(e.nm)}</td><td>${esc(e.c.label)}</td><td style="text-align:left">${esc(e.txt)}${e.k?'<br><small>'+esc(e.k)+'</small>':''}</td></tr>`).join('')+'</tbody></table></div><div class="toolbar" style="margin-top:10px"><button class="btn" id="bAbCsv">Muat turun senarai tak hadir (CSV)</button></div>'; }
     h+='<h2>Borang SPBT G (xlsx)</h2><p style="margin:0 0 10px;color:var(--mut);font-size:14px">Jana borang SPBT G 2027 menggunakan templat asal, diisi dengan rekod guru. Setiap kelas satu fail; semua dalam satu ZIP.</p><div class="toolbar"><button class="btn pri" id="bAll">Muat turun semua borang (ZIP)</button></div>';
   } else {
     const years=[...new Set(CLASSES.filter(c=>c.students.length).map(c=>c.year))];
@@ -872,6 +926,7 @@ function sum(){
   app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{view.stab=b.dataset.st;render()});
   app.querySelectorAll('[data-sy]').forEach(b=>b.onclick=()=>{view.syear=+b.dataset.sy;render()});
   const ba=$('#bAll'); if(ba) ba.onclick=downloadAllXlsx;
+  const bac=$('#bAbCsv'); if(bac) bac.onclick=()=>{ const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; offer('murid_tak_hadir.csv','\ufeffMurid,Kelas,Set buku,Buku kurang\n'+allAbsent().map(e=>[e.nm,e.c.label,e.txt,e.k].map(q).join(',')).join('\n')); };
   const bn=$('#bNcsv'); if(bn) bn.onclick=()=>{ const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; offer('murid_tidak_dapat_buku.csv','\ufeffMurid,Kelas,Buku,Masa\n'+allNotes().map(e=>[e.nm,e.c.label,e.n||e.c.books[e.b]||'',new Date(e.t).toLocaleString('ms-MY')].map(q).join(',')).join('\n')); };
   const os=$('#oSave'); if(os) os.onclick=()=>offer('Kekurangan_buku_keseluruhan_2027.csv',overallCsv());
   const op=$('#oPrint'); if(op) op.onclick=()=>openPrint('Kekurangan_buku_keseluruhan_2027_cetak.html',overallPrint());
