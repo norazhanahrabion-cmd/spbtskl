@@ -570,7 +570,7 @@ async function makeXlsx(c){
   const M=XMETA[c.id]; if(!M) throw new Error('Tiada templat untuk '+c.id);
   const b64=XTPL[c.id]; if(!b64) throw new Error('templat '+c.id+' tiada dalam laman');
   const zip=await JSZip.loadAsync(b64,{base64:true});
-  for(const fn of ['xl/sharedStrings.xml',M.form,M.nl]){ const zf=fn&&zip.file(fn); if(zf){ const tx=await zf.async('string'); if(tx.includes('sesi persekolahan tahun 2026')) zip.file(fn,tx.split('sesi persekolahan tahun 2026').join('sesi persekolahan tahun 2027')); } }
+  for(const fn of Object.keys(zip.files)){ if(!/^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/.test(fn)&&!/^docProps\/.*\.xml$/.test(fn)) continue; const tx=await zip.file(fn).async('string'); if(tx.includes('2026')) zip.file(fn,tx.replace(/>([^<]*2026[^<]*)</g,(m,s)=>'>'+s.split('2026').join('2027')+'<')); }
   let sst=[]; const sf=zip.file('xl/sharedStrings.xml');
   if(sf){ const sd=xParse(await sf.async('string')); sst=Array.from(sd.getElementsByTagNameNS(XNS,'si')).map(si=>si.textContent); }
   const nl=sheetOf(await zip.file(M.nl).async('string'),sst), ws=sheetOf(await zip.file(M.form).async('string'),sst);
@@ -711,7 +711,7 @@ function home(){
 function klass(){
   const _sy=window.scrollY, _ch=app.querySelector('.chips'), _cl=_ch?_ch.scrollLeft:0, _tw=app.querySelector('.tw'), _tx=_tw?_tw.scrollLeft:0, _ty=_tw?_tw.scrollTop:0;
   const c=CLASSES.find(x=>x.id===view.id), N=c.students.length;
-  $('#title').innerHTML=`${c.label}<small>${N} murid · ${c.books.filter(x=>!hid(c,x)).length} tajuk buku · ${c.year===1?'murid baharu Tahun 1':'naik dari '+c.from_label}</small>`;
+  $('#title').innerHTML=`${c.label}<small>${N} murid · ${c.books.filter(x=>!hid(c,x)).length} tajuk buku · ${c.year===1?'murid baharu Tahun 1':'naik dari '+c.from_label.replace(' (2026)',' (tahun lepas)')}</small>`;
   let h='';
   if(!db) h+='<div class="banner">Pangkalan data belum disambung – perubahan tidak disimpan.</div>';
   h+=notePanel(c);
@@ -932,7 +932,7 @@ function sum(){
   } else {
     const years=[...new Set(CLASSES.filter(c=>c.students.length).map(c=>c.year))];
     const y=view.syear||years[0];
-    h+='<p style="margin:0 0 10px;color:var(--mut);font-size:14px">Kurang = murid yang perlu buku itu tetapi belum ditanda sebagai menerima. Murid yang tidak mengambil subjek (contoh Bahasa Cina/Arab) tidak dikira, berdasarkan borang 2026.</p>';
+    h+='<p style="margin:0 0 10px;color:var(--mut);font-size:14px">Kurang = murid yang perlu buku itu tetapi belum ditanda sebagai menerima. Murid yang tidak mengambil subjek (contoh Bahasa Cina/Arab) tidak dikira, berdasarkan borang tahun lepas.</p>';
     { const rows=overallRows(), tot=rows.reduce((s,r)=>s+r.kurang,0), yrs=[...new Set(rows.map(r=>r.y))];
       h+=`<h2 style="margin-top:4px">Keseluruhan sekolah</h2><p style="margin:0 0 8px;color:var(--mut);font-size:14px">Jumlah buku yang masih kurang bagi semua kelas: <b style="color:${tot?'var(--warn)':'var(--g)'}">${tot}</b>. Jadual di bawah hanya menunjukkan buku yang masih kurang; fail muat turun memuatkan semua buku.</p>`;
       h+='<div class="toolbar"><button class="btn pri" id="oSave">Muat turun keseluruhan (CSV)</button><button class="btn" id="oPrint">Cetak keseluruhan</button></div>';
