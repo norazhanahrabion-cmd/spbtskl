@@ -228,7 +228,7 @@ function setSt(cid,no,o){ const id=idAt(cid,no); st[cid]=st[cid]||{}; if(o&&Obje
 function isAbs(cid,no){ return !!stOf(cid,no).h; }
 function staleSet(cid,no){ const o=stOf(cid,no); if(o.s){ const n={...o}; delete n.s; delete n.k; setSt(cid,no,n); } }
 function stShort(c,no){ const o=stOf(c.id,no); return o.s==='ada'?'set disimpan guru':o.s==='tiada'?'tiada set':o.s==='kurang'?'set kurang '+((o.k||[]).length)+' buku':'set belum ditentukan'; }
-function stTag(c,no){ return isAbs(c.id,no)?` <span class="ab">Tak hadir · ${stShort(c,no)}</span>`:''; }
+function stTag(c,no){ if(!isAbs(c.id,no)) return ''; const o=stOf(c.id,no); return ` <span class="ab">Tak hadir${o.s?' · '+stShort(c,no):''}</span>`; }
 function okBooks(c,n){ return c.books.map((_,i)=>i).filter(i=>okFor(c,n,i)&&!hid(c,c.books[i])); }
 const REMIND='<div class="remind"><b>Ingatan:</b> Menjadi tanggungjawab guru untuk memastikan buku disimpan dengan selamat dan sampai ke tangan murid.</div>';
 function absentList(c){ const out=[]; c.students.forEach((nm,k)=>{ if(isAbs(c.id,k+1)) out.push({no:k+1,nm,o:stOf(c.id,k+1)}); }); return out; }
@@ -237,6 +237,25 @@ function absentHtml(c){
   return `<h2 class="yr" style="margin-top:18px">Murid tak hadir (${a.length})</h2>`+REMIND+a.map(x=>`<div class="card open"><div class="hd"><span class="no">${x.no}</span><span class="nm">${esc(x.nm)}</span></div><div class="bd"><p style="margin:6px 0 4px"><b>Tak hadir</b> · ${esc(stShort(c,x.no))}</p>${x.o.s==='kurang'?`<ul style="margin:4px 0;padding-left:20px">${(x.o.k||[]).map(i=>`<li>${esc(c.books[i]||'')}</li>`).join('')}</ul>`:''}${x.o.s==='tiada'?'<p style="margin:4px 0;color:var(--mut)">Semua buku murid ini masih diperlukan.</p>':''}</div></div>`).join('');
 }
 function allAbsent(){ const out=[]; CLASSES.forEach(c=>{ if(!loaded[c.id]) return; absentList(c).forEach(x=>out.push({c,nm:x.nm,no:x.no,txt:stShort(c,x.no),k:(x.o.k||[]).map(i=>c.books[i]).join('; ')})); }); return out; }
+function applySetCore(c,n,t){
+  const okb=okBooks(c,n), now=Date.now();
+  if(t==='hadir'){ const o={...stOf(c.id,n)}; delete o.h; delete o.s; delete o.k; setSt(c.id,n,o); persist(c.id,n); return; }
+  if(t==='ada'){ setLocal(c.id,n,[...new Set([...getRec(c.id,n),...okb])].sort((a,b)=>a-b)); untak(c.id,n,okb); setSt(c.id,n,{h:1,s:'ada'}); }
+  else { setLocal(c.id,n,getRec(c.id,n).filter(i=>!okb.includes(i))); const a=takOf(c.id,n).filter(e=>!okb.includes(e.b)); okb.forEach(i=>a.push({b:i,n:c.books[i],l:c.label,t:now})); setTak(c.id,n,a); setSt(c.id,n,{h:1,s:'tiada'}); }
+  persist(c.id,n);
+}
+function overlayHtml(c){
+  if(view.sheet){
+    const n=view.sheet.no, o=stOf(c.id,n), nm=c.students[n-1]; if(!nm){ view.sheet=null; return ''; }
+    if(view.sheet.pick){ const sel=view.sheet.sel; return `<div class="ov"><div class="dlg"><b>${n}. ${esc(nm)}</b><p style="margin:6px 0 2px">Pilih buku yang tak cukup (maksimum 8).</p><div class="chips" style="margin:8px 0;max-height:46vh;overflow:auto">${okBooks(c,n).map(i=>`<button class="chip ${sel.includes(i)?'on':''}" data-skp="${i}">${esc(c.books[i])}</button>`).join('')}</div><div class="toolbar"><span class="cnt"><b>${sel.length}</b> / 8 dipilih</span><span class="sp"></span><button class="btn" data-skc="1">Batal</button><button class="btn pri" data-sks="1">Simpan</button></div></div></div>`; }
+    return `<div class="ov"><div class="dlg"><b>${n}. ${esc(nm)}</b><p style="margin:6px 0 8px;color:var(--mut)">${o.h?'Status sekarang: Tak hadir'+(o.s?' · '+esc(stShort(c,n)):''):'Murid hadir.'}</p><div class="setopts"><button class="btn ${o.s==='ada'?'on':''}" data-sh="ada">Tak hadir · ada set buku, disimpan oleh guru</button><button class="btn ${o.s==='tiada'?'on':''}" data-sh="tiada">Tak hadir · tiada set buku</button><button class="btn ${o.s==='kurang'?'on':''}" data-sh="kurang">Tak hadir · ada set, tetapi ada buku tak cukup</button>${o.h?'<button class="btn" data-sh="hadir">Murid hadir (batal tak hadir)</button>':''}</div>${REMIND}<div class="toolbar"><span class="sp"></span><button class="btn" data-shx="1">Tutup</button></div></div></div>`;
+  }
+  if(view.bulk){
+    const sel=view.bulk.sel;
+    return `<div class="ov"><div class="dlg"><b>Tandakan ramai murid tak hadir</b><p style="margin:6px 0 8px;color:var(--mut)">Pilih murid, kemudian pilih keadaan set buku. Untuk murid yang set bukunya tak cukup, guna butang pada baris murid itu.</p><div style="max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px">${c.students.map((nm,k)=>`<label style="display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px"><input type="checkbox" data-bk="${k+1}" ${sel.includes(k+1)?'checked':''} style="width:20px;height:20px"><span><b>${k+1}.</b> ${esc(nm)}${stTag(c,k+1)}</span></label>`).join('')}</div><p class="cnt" style="margin:8px 0"><b id="bkn">${sel.length}</b> murid dipilih</p><div class="setopts"><button class="btn" data-bka="ada">Tak hadir · ada set buku, disimpan oleh guru</button><button class="btn" data-bka="tiada">Tak hadir · tiada set buku</button><button class="btn" data-bka="hadir">Murid hadir (batal tak hadir)</button></div>${REMIND}<div class="toolbar"><span class="sp"></span><button class="btn" data-bkc="1">Tutup</button></div></div></div>`;
+  }
+  return '';
+}
 function applySet(c,n,t){
   const okb=okBooks(c,n);
   if(t==='kurang'){ const ex=stOf(c.id,n); view.kp={no:n,sel:(ex.s==='kurang'?(ex.k||[]):[]).filter(i=>okb.includes(i))}; render(); return; }
@@ -499,9 +518,10 @@ async function loadClass(cid){
 }
 async function loadAll(){
   if(!db) return;
-  try{ const rows=await rpc('semua_rekod'); ingestRows(rows,CLASSES.map(c=>c.id)); }
-  catch(e){ console.error(e); toast('Tiada sambungan – cuba lagi'); }
+  try{ const rows=await rpc('semua_rekod'); ingestRows(rows,CLASSES.map(c=>c.id)); return true; }
+  catch(e){ console.error(e); toast('Tiada sambungan – cuba lagi'); return false; }
 }
+async function freshAll(){ if(!db) return true; toast('Mengambil data semua kelas…'); const ok=await loadAll(); if(!ok) toast('Data semua kelas tidak dapat diambil – fail tidak dijana'); return ok; }
 function askCode(title,hint,verify){
   const o=document.createElement('div'); o.className='ov';
   o.innerHTML=`<div class="dlg"><b>${title}</b><p>${hint}</p><input id="kd" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Kod akses"><div class="err" id="kerr"></div><div class="toolbar"><button class="btn pri" id="kok">Masuk</button><button class="btn" id="kno">Batal</button></div></div>`;
@@ -598,7 +618,7 @@ async function downloadClassXlsx(c){
 async function downloadAllXlsx(){
   if(typeof JSZip==='undefined'){ toast('Pustaka ZIP tidak dimuatkan'); return; }
   try{
-    toast('Menyediakan semua borang…'); const z=new JSZip();
+    if(!await freshAll()) return; toast('Menyediakan semua borang…'); const z=new JSZip();
     for(const c of CLASSES){ if(!c.students.length||!XMETA[c.id]) continue; z.file(xname(c),await makeXlsx(c)); }
     const d=new Date(), p=n=>String(n).padStart(2,'0');
     download('SPBTG_2027_semua_'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.zip',await z.generateAsync({type:'uint8array'}),'application/zip'); toast('ZIP dimuat turun ✓');
@@ -702,6 +722,7 @@ function klass(){
   h+=`<div class="tabs">${[['buku','Ikut buku'],['murid','Ikut murid'],['jadual','Jadual'],['rumusan','Rumusan'+(takCount(c)?' ('+groupTak(c).length+')':'')]].map(([k,l])=>`<button data-t="${k}" class="${view.tab===k?'on':''}">${l}</button>`).join('')}</div>`;
   h+=addPanel(c); h+=bookPanel(c);
   if(view.tab==='buku') h+=byBook(c); else if(view.tab==='murid') h+=byStudent(c); else if(view.tab==='rumusan') h+=rumusanKelas(c); else h+=matrix(c);
+  h+=overlayHtml(c);
   h+=removedPanel(c);
   app.innerHTML=h;
   app.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{view.tab=b.dataset.t;render()});
@@ -795,10 +816,10 @@ function countBook(c,bi){ let n=0; for(let i=1;i<=c.students.length;i++) if(getR
 function byBook(c){
   const bi=view.book, N=c.students.length;
   let h='<div class="chips">'+c.books.map((b,i)=>hid(c,b)?'':`<button class="chip ${i===bi?'on':''}" data-b="${i}">${b}<small>${countBook(c,i)}</small></button>`).join('')+'</div>';
-  h+=`<div class="toolbar"><span class="cnt"><b>${countBook(c,bi)}</b> / ${N} murid menerima${absentList(c).length?' · '+absentList(c).length+' tak hadir':''}</span><span class="sp"></span><button class="btn" data-all="1">Tanda semua</button><button class="btn" data-all="0">Kosongkan</button></div>`;
+  h+=`<div class="toolbar"><span class="cnt"><b>${countBook(c,bi)}</b> / ${N} murid menerima${absentList(c).length?' · '+absentList(c).length+' tak hadir':''}</span><span class="sp"></span><button class="btn" data-all="1">Tanda semua</button><button class="btn" data-all="0">Kosongkan</button><button class="btn" id="bBulk">Tak hadir (ramai)</button></div>`;
   if(absentList(c).length) h+=REMIND;
   if(c.lock&&c.lock.includes(bi)) h+=`<div class="banner" style="background:var(--g2);color:var(--g)">${c.books[bi].toUpperCase().includes('CINA')?'Hanya murid bertanda <b>BAHASA CINA</b> mengambil buku ini ('+(c.cn||[]).length+' murid). Murid lain dikunci.':'Murid <b>BAHASA CINA</b> tidak mengambil buku ini. Mereka dikunci.'}</div>`;
-  c.students.forEach((nm,k)=>{ const ok=okFor(c,k+1,bi), tk=ok&&takHas(c.id,k+1,bi), on=ok&&!tk&&getRec(c.id,k+1).includes(bi), ab=ok&&isAbs(c.id,k+1)&&!on&&!tk; h+=`<div class="row ${on?'on':''} ${tk?'tak':''} ${ab?'abs':''} ${ok?'':'lock'}" data-s="${k+1}"><span class="no">${k+1}</span><span class="nm">${nm}${isCn(c,k+1)?' <span class="cn">Bahasa Cina</span>':''}${stTag(c,k+1)}</span>${ok?'<span class="box">'+(tk?'✗':(ab?'–':'✓'))+'</span><span class="xb" data-x="'+(k+1)+':'+bi+'">'+(tk?'Buang tanda':'Tak dapat')+'</span><span class="xb hb" data-ab="'+(k+1)+'">'+(isAbs(c.id,k+1)?'Hadir':'Tak hadir')+'</span>':'<span class="nb">tidak ambil</span>'}</div>`; });
+  c.students.forEach((nm,k)=>{ const ok=okFor(c,k+1,bi), tk=ok&&takHas(c.id,k+1,bi), on=ok&&!tk&&getRec(c.id,k+1).includes(bi), ab=ok&&isAbs(c.id,k+1)&&!on&&!tk; h+=`<div class="row ${on?'on':''} ${tk?'tak':''} ${ab?'abs':''} ${ok?'':'lock'}" data-s="${k+1}"><span class="no">${k+1}</span><span class="nm">${nm}${isCn(c,k+1)?' <span class="cn">Bahasa Cina</span>':''}${stTag(c,k+1)}</span>${ok?'<span class="box">'+(tk?'✗':(ab?'–':'✓'))+'</span><span class="xb" data-x="'+(k+1)+':'+bi+'">'+(tk?'Buang tanda':'Tak dapat')+'</span><span class="xb hb" data-sh0="'+(k+1)+'">'+(isAbs(c.id,k+1)?'Ubah status':'Tak hadir…')+'</span>':'<span class="nb">tidak ambil</span>'}</div>`; });
   return h;
 }
 function byStudent(c){
@@ -846,7 +867,18 @@ function bind(c){
   const N=c.students.length, all=Array.from({length:c.books.length},(_,i)=>i);
   app.querySelectorAll('.chip[data-b]').forEach(b=>b.onclick=()=>{view.book=+b.dataset.b;view.jump=1;render()});
   app.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>{ const on=b.dataset.all==='1'; const run=()=>{ for(let i=1;i<=N;i++){ if(okFor(c,i,view.book)&&!(on&&isAbs(c.id,i))) toggle(c.id,i,view.book,on); if(!on) untak(c.id,i,[view.book]); } render(); }; if(on) run(); else confirmDlg('Kosongkan tanda?',`Semua tanda untuk <b>${esc(c.books[view.book])}</b> di ${esc(c.label)} akan dikosongkan.`,'Ya, kosongkan',run); });
+  app.querySelectorAll('[data-sh0]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); view.sheet={no:+b.dataset.sh0,pick:false,sel:[]}; render(); });
+  app.querySelectorAll('[data-sh]').forEach(b=>b.onclick=()=>{ const n=view.sheet.no, t=b.dataset.sh;
+    if(t==='kurang'){ const ex=stOf(c.id,n), okb=okBooks(c,n); view.sheet.pick=true; view.sheet.sel=(ex.s==='kurang'?(ex.k||[]):[]).filter(i=>okb.includes(i)); render(); return; }
+    applySetCore(c,n,t); view.sheet=null; render(); toast(t==='ada'?'Set disimpan oleh guru ✓':t==='tiada'?'Tiada set buku ✓':'Murid hadir ✓'); });
+  app.querySelectorAll('[data-skp]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.skp, s=view.sheet.sel; if(s.includes(i)) s.splice(s.indexOf(i),1); else if(s.length>=8){ toast('Maksimum 8 buku'); return; } else s.push(i); render(); });
+  { const sc=$('[data-skc]'); if(sc) sc.onclick=()=>{ view.sheet=null; render(); }; const sx=$('[data-shx]'); if(sx) sx.onclick=()=>{ view.sheet=null; render(); }; const ss=$('[data-sks]'); if(ss) ss.onclick=()=>{ if(!view.sheet.sel.length){ toast('Pilih sekurang-kurangnya 1 buku'); return; } view.kp={no:view.sheet.no,sel:view.sheet.sel.slice()}; saveKurang(c); view.sheet=null; render(); }; }
+  { const bb=$('#bBulk'); if(bb) bb.onclick=()=>{ view.bulk={sel:[]}; render(); }; }
+  app.querySelectorAll('[data-bk]').forEach(i=>i.onchange=()=>{ const n=+i.dataset.bk, s=view.bulk.sel; if(i.checked){ if(!s.includes(n)) s.push(n); } else if(s.includes(n)) s.splice(s.indexOf(n),1); const el=$('#bkn'); if(el) el.textContent=s.length; });
+  app.querySelectorAll('[data-bka]').forEach(b=>b.onclick=()=>{ const s=view.bulk.sel, t=b.dataset.bka; if(!s.length){ toast('Pilih sekurang-kurangnya 1 murid'); return; } s.forEach(n=>applySetCore(c,n,t)); view.bulk=null; render(); toast(s.length+' murid dikemas kini ✓'); });
+  { const bc=$('[data-bkc]'); if(bc) bc.onclick=()=>{ view.bulk=null; render(); }; }
   app.querySelectorAll('[data-ab]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const n=+b.dataset.ab, o={...stOf(c.id,n)}; if(o.h){ delete o.h; delete o.s; delete o.k; } else o.h=1; setSt(c.id,n,o); persist(c.id,n); render(); toast(o.h?'Ditanda tak hadir ✓':'Murid hadir ✓'); });
+  app.querySelectorAll('[data-gs]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); view.tab='murid'; view.open=+b.dataset.gs; render(); const el=document.querySelector('.card.open'); if(el) el.scrollIntoView({block:'start'}); });
   app.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{ const [ns,t]=b.dataset.set.split(':'); applySet(c,+ns,t); });
   app.querySelectorAll('[data-kp]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.kp, s=view.kp.sel; if(s.includes(i)) s.splice(s.indexOf(i),1); else if(s.length>=8){ toast('Maksimum 8 buku'); return; } else s.push(i); render(); });
   { const kc=$('[data-kpc]'); if(kc) kc.onclick=()=>{ view.kp=null; render(); }; const ks=$('[data-kps]'); if(ks) ks.onclick=()=>saveKurang(c); }
@@ -926,10 +958,10 @@ function sum(){
   app.querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{view.stab=b.dataset.st;render()});
   app.querySelectorAll('[data-sy]').forEach(b=>b.onclick=()=>{view.syear=+b.dataset.sy;render()});
   const ba=$('#bAll'); if(ba) ba.onclick=downloadAllXlsx;
-  const bac=$('#bAbCsv'); if(bac) bac.onclick=()=>{ const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; offer('murid_tak_hadir.csv','\ufeffMurid,Kelas,Set buku,Buku kurang\n'+allAbsent().map(e=>[e.nm,e.c.label,e.txt,e.k].map(q).join(',')).join('\n')); };
+  const bac=$('#bAbCsv'); if(bac) bac.onclick=async()=>{ if(!await freshAll()) return; const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; offer('murid_tak_hadir.csv','\ufeffMurid,Kelas,Set buku,Buku kurang\n'+allAbsent().map(e=>[e.nm,e.c.label,e.txt,e.k].map(q).join(',')).join('\n')); };
   const bn=$('#bNcsv'); if(bn) bn.onclick=()=>{ const q=s=>'"'+String(s).replace(/"/g,'""')+'"'; offer('murid_tidak_dapat_buku.csv','\ufeffMurid,Kelas,Buku,Masa\n'+allNotes().map(e=>[e.nm,e.c.label,e.n||e.c.books[e.b]||'',new Date(e.t).toLocaleString('ms-MY')].map(q).join(',')).join('\n')); };
-  const os=$('#oSave'); if(os) os.onclick=()=>offer('Kekurangan_buku_keseluruhan_2027.csv',overallCsv());
-  const op=$('#oPrint'); if(op) op.onclick=()=>openPrint('Kekurangan_buku_keseluruhan_2027_cetak.html',overallPrint());
+  const os=$('#oSave'); if(os) os.onclick=async()=>{ if(!await freshAll()) return; offer('Kekurangan_buku_keseluruhan_2027.csv',overallCsv()); };
+  const op=$('#oPrint'); if(op) op.onclick=async()=>{ if(!await freshAll()) return; openPrint('Kekurangan_buku_keseluruhan_2027_cetak.html',overallPrint()); };
   const ss=$('#sSave'); if(ss) ss.onclick=()=>offer('Rumusan_kekurangan_buku_2027.csv','\ufeff'+$('#csv').value);
   const sp=$('#sPrint'); if(sp) sp.onclick=()=>openPrint('Rumusan_kekurangan_buku_2027_cetak.html',shortPrint());
   const cp=$('#cpy'); if(cp) cp.onclick=async()=>{ const ta=$('#csv'); ta.select(); try{ await navigator.clipboard.writeText(ta.value); $('#cpyMsg').textContent='Disalin ✓'; }catch(e){ $('#cpyMsg').textContent='Tekan lama pada kotak untuk salin'; } };
