@@ -561,7 +561,7 @@ function sheetOf(xml,sst){
     wipe(e,keepF){ Array.from(e.children).forEach(ch=>{ if(!(keepF&&ch.localName==='f')) e.removeChild(ch); }); },
     str(e,text){ S.wipe(e,true); e.removeAttribute('t'); if(!text) return; e.setAttribute('t','inlineStr'); const is=d.createElementNS(XNS,'is'), t=d.createElementNS(XNS,'t'); t.textContent=text; if(text!==text.trim()) t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve'); is.appendChild(t); e.appendChild(is); },
     num(e,n){ S.wipe(e,true); e.removeAttribute('t'); if(n===null||n===undefined) return; const v=d.createElementNS(XNS,'v'); v.textContent=String(n); e.appendChild(v); },
-    cache(e,text){ let v=e.getElementsByTagNameNS(XNS,'v')[0]; if(!v){ v=d.createElementNS(XNS,'v'); e.appendChild(v); } e.setAttribute('t','str'); v.textContent=text||''; },
+    cache(e,text){ let v=e.getElementsByTagNameNS(XNS,'v')[0]; if(!v){ v=d.createElementNS(XNS,'v'); e.appendChild(v); } e.appendChild(v); const fe=e.getElementsByTagNameNS(XNS,'f')[0]; if(fe) e.insertBefore(fe,e.firstChild); e.setAttribute('t','str'); v.textContent=text||''; },
     rows
   };
   return S;
