@@ -570,6 +570,7 @@ async function makeXlsx(c){
   const M=XMETA[c.id]; if(!M) throw new Error('Tiada templat untuk '+c.id);
   const b64=XTPL[c.id]; if(!b64) throw new Error('templat '+c.id+' tiada dalam laman');
   const zip=await JSZip.loadAsync(b64,{base64:true});
+  for(const fn of ['xl/sharedStrings.xml',M.form,M.nl]){ const zf=fn&&zip.file(fn); if(zf){ const tx=await zf.async('string'); if(tx.includes('sesi persekolahan tahun 2026')) zip.file(fn,tx.split('sesi persekolahan tahun 2026').join('sesi persekolahan tahun 2027')); } }
   let sst=[]; const sf=zip.file('xl/sharedStrings.xml');
   if(sf){ const sd=xParse(await sf.async('string')); sst=Array.from(sd.getElementsByTagNameNS(XNS,'si')).map(si=>si.textContent); }
   const nl=sheetOf(await zip.file(M.nl).async('string'),sst), ws=sheetOf(await zip.file(M.form).async('string'),sst);
